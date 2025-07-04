@@ -20,17 +20,24 @@ The codebase follows a layered architecture with clear separation of concerns:
 
 The data flow is: CLI/MCP → core.py → git_utils.py → subprocess Git commands.
 
-## Key Commands
+## Installation and Usage
 
-### Local Development (CLI)
+### Development Usage (from Git Repository)
 ```bash
-# Run CLI with current repository
+# Clone the repository
+git clone <repo-url>
+cd filesModifiedSince
+
+# Run directly from the repository (works from any directory)
+python /path/to/filesModifiedSince/mcp_tool --since 2025-01-01T00:00:00Z --repo .
+
+# Or run from within the repository directory
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
 
-# Run CLI without token counting
+# Run without token counting
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --no-tokens
 
-# Run CLI with custom file size limit
+# Run with custom file size limit
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --max-file-size 5242880
 
 # Test with external repository
@@ -38,26 +45,59 @@ git clone <repo-url> test-repo
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo test-repo
 ```
 
+### Package Installation (Production Use)
+```bash
+# Install from local directory for development
+pip install -e .
+
+# Install from local directory for production
+pip install .
+
+# Install with development dependencies
+pip install -e ".[dev]"
+
+# After installation, use the console script
+mcp-files-modified-since --since 2025-01-01T00:00:00Z --repo .
+```
+
+### Re-installation After Development
+```bash
+# Uninstall existing package
+pip uninstall mcp-files-modified-since
+
+# Reinstall from current directory
+pip install -e .
+
+# Or for production install
+pip install .
+```
+
 ### MCP Server Deployment
 ```bash
 # Install as MCP server (requires fastmcp)
 uv run mcp install /path/to/mcp_server.py
 
-# For pipeline deployment, package can be installed via pip
+# For pipeline deployment, package can be installed via pip first
 pip install /path/to/package
 uv run mcp install mcp_server.py
 ```
 
-### Package Installation
+### Usage Examples
 ```bash
-# Install from local directory
-pip install -e .
+# Basic usage - files modified since specific date
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
 
-# Install from package
-pip install /path/to/package
+# With installed package
+mcp-files-modified-since --since 2025-01-01T00:00:00Z --repo .
 
-# For development (includes dev dependencies)
-pip install -e ".[dev]"
+# Disable progress output
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --no-progress
+
+# Include binary files in token counting
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --include-binary
+
+# Set maximum file size for token counting (5MB)
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --max-file-size 5242880
 ```
 
 ## Critical Implementation Details
