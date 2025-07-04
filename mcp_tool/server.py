@@ -60,6 +60,11 @@ def application(environ, start_response):
         since = request_data.get('since')
         repo_path = request_data.get('repo_path')
         
+        # Extract optional token counting parameters
+        include_tokens = request_data.get('include_tokens', True)
+        max_file_size = request_data.get('max_file_size', 10 * 1024 * 1024)
+        skip_binary = request_data.get('skip_binary', True)
+        
         if not since:
             start_response('400 Bad Request', [
                 ('Content-Type', 'application/json'),
@@ -78,7 +83,10 @@ def application(environ, start_response):
         result = get_files_modified_since(
             since=since,
             repo_path=repo_path,
-            progress_callback=lambda *_: None  # Disable progress output for HTTP
+            progress_callback=lambda *_: None,  # Disable progress output for HTTP
+            include_tokens=include_tokens,
+            max_file_size=max_file_size,
+            skip_binary=skip_binary
         )
         
         # Return successful response

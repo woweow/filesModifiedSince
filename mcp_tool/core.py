@@ -12,8 +12,11 @@ from .git_utils import (
     get_base_commit,
     list_changed_files,
     last_commit_time,
-    check_git_available
+    check_git_available,
+    get_file_absolute_path,
+    file_exists_in_working_tree
 )
+from .token_utils import estimate_file_tokens
 
 
 def parse_iso_date(date_str: str) -> datetime.datetime:
@@ -51,7 +54,10 @@ def log_progress(message: str, use_stderr: bool = True) -> None:
 def get_files_modified_since(
     since: str,
     repo_path: str,
-    progress_callback: Optional[callable] = None
+    progress_callback: Optional[callable] = None,
+    include_tokens: bool = True,
+    max_file_size: int = 10 * 1024 * 1024,
+    skip_binary: bool = True
 ) -> Dict[str, Any]:
     """
     Get all files modified since the given date from Git history.
@@ -60,9 +66,12 @@ def get_files_modified_since(
         since: ISO-8601 UTC date string
         repo_path: Path to the Git repository
         progress_callback: Optional callback function for progress updates
+        include_tokens: Whether to estimate token counts for files
+        max_file_size: Maximum file size for token estimation (bytes)
+        skip_binary: Whether to skip binary files for token estimation
         
     Returns:
-        Dictionary with 'files' (list of file info) and 'total' (count)
+        Dictionary with 'files' (list of file info), 'total' (count), and 'total_tokens'
         
     Raises:
         ValueError: For invalid inputs
@@ -99,6 +108,7 @@ def get_files_modified_since(
     
     total_files = len(changed_files)
     result_files = []
+    total_tokens = 0
     
     # Process each file to get its last commit time
     for i, file_path in enumerate(changed_files):
@@ -112,10 +122,28 @@ def get_files_modified_since(
                 
                 # Only include files modified after the cutoff date
                 if commit_time.replace(tzinfo=None) > cutoff_date:
-                    result_files.append({
+                    file_info = {
                         "path": file_path,
                         "last_commit_iso": last_commit_iso
-                    })
+                    }
+                    
+                    # Add token estimation if requested
+                    if include_tokens:
+                        if file_exists_in_working_tree(repo_path, file_path):
+                            absolute_path = get_file_absolute_path(repo_path, file_path)
+                            estimated_tokens, status = estimate_file_tokens(absolute_path, max_file_size)
+                            file_info["estimated_tokens"] = estimated_tokens
+                            file_info["token_status"] = status
+                            
+                            # Only add to total if successfully estimated
+                            if status == 'ok':
+                                total_tokens += estimated_tokens
+                        else:
+                            # File was deleted or renamed
+                            file_info["estimated_tokens"] = 0
+                            file_info["token_status"] = "file_not_found"
+                    
+                    result_files.append(file_info)
         except RuntimeError as e:
             # Log error but continue processing other files
             log_progress(f"Warning: Failed to get commit time for {file_path}: {e}\n")
@@ -139,7 +167,13 @@ def get_files_modified_since(
     if sys.stdout.isatty():
         log_progress(f"\rChecked {total_files}/{total_files} files\n")
     
-    return {
+    result = {
         "files": result_files,
         "total": len(result_files)
     }
+    
+    # Add token summary if token counting was enabled
+    if include_tokens:
+        result["total_tokens"] = total_tokens
+    
+    return result

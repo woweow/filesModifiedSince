@@ -7,6 +7,7 @@ A lightweight MCP server that exposes a single tool `getFilesModifiedSince`. Giv
 - **Git history-based**: Uses Git commit history, not filesystem modification times
 - **Recursive repository scanning**: Walks the entire repository structure
 - **ISO-8601 date support**: Accepts standard UTC timestamps
+- **Token counting**: Estimates token counts for files to help with LLM context limits
 - **Progress tracking**: Shows progress to stderr with TTY detection
 - **Zero external dependencies**: Uses only Python 3.11 standard library
 - **Cross-platform**: Works on Linux and macOS
@@ -38,6 +39,15 @@ python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo
 
 # Disable progress output
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --no-progress
+
+# Disable token counting
+python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --no-tokens
+
+# Set maximum file size for token counting (default: 10MB)
+python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --max-file-size 5242880
+
+# Include binary files in token counting (not recommended)
+python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --include-binary
 ```
 
 **Example Output:**
@@ -46,14 +56,19 @@ python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --no-progre
   "files": [
     {
       "path": "src/main.py",
-      "last_commit_iso": "2025-07-03T14:30:22Z"
+      "last_commit_iso": "2025-07-03T14:30:22Z",
+      "estimated_tokens": 245,
+      "token_status": "ok"
     },
     {
       "path": "README.md",
-      "last_commit_iso": "2025-07-02T09:15:10Z"
+      "last_commit_iso": "2025-07-02T09:15:10Z",
+      "estimated_tokens": 156,
+      "token_status": "ok"
     }
   ],
-  "total": 2
+  "total": 2,
+  "total_tokens": 401
 }
 ```
 
@@ -70,7 +85,10 @@ python -m mcp_tool.server [host] [port]
 ```json
 {
   "since": "2025-07-01T00:00:00Z",
-  "repo_path": "/path/to/repo"
+  "repo_path": "/path/to/repo",
+  "include_tokens": true,
+  "max_file_size": 10485760,
+  "skip_binary": true
 }
 ```
 
@@ -80,10 +98,13 @@ python -m mcp_tool.server [host] [port]
   "files": [
     {
       "path": "src/main.py",
-      "last_commit_iso": "2025-07-03T14:30:22Z"
+      "last_commit_iso": "2025-07-03T14:30:22Z",
+      "estimated_tokens": 245,
+      "token_status": "ok"
     }
   ],
-  "total": 1
+  "total": 1,
+  "total_tokens": 245
 }
 ```
 
@@ -100,11 +121,23 @@ python -m mcp_tool.server [host] [port]
 
 - **`since`** (required): ISO-8601 UTC timestamp in format `YYYY-MM-DDTHH:MM:SSZ`
 - **`repo_path`** (required): Absolute path to the Git repository
+- **`include_tokens`** (optional): Enable token counting (default: true)
+- **`max_file_size`** (optional): Maximum file size for token counting in bytes (default: 10MB)
+- **`skip_binary`** (optional): Skip binary files for token counting (default: true)
 
 ### Response Format
 
-- **`files`**: Array of file objects containing `path` and `last_commit_iso`
+- **`files`**: Array of file objects containing `path`, `last_commit_iso`, and optionally `estimated_tokens`/`token_status`
 - **`total`**: Number of files found
+- **`total_tokens`**: Total estimated tokens across all files (when token counting is enabled)
+
+### Token Status Values
+
+- **`ok`**: File processed successfully for token counting
+- **`binary`**: File skipped because it's binary
+- **`too_large`**: File skipped because it exceeds max_file_size
+- **`read_error`**: File couldn't be read
+- **`file_not_found`**: File exists in Git but not in working tree
 
 ### Error Conditions
 
@@ -159,7 +192,8 @@ mcp_tool/
 ├── git_utils.py        # Git operations (subprocess wrappers)
 ├── core.py             # Business logic and progress tracking
 ├── cli.py              # Command-line interface
-└── server.py           # HTTP server (WSGI application)
+├── server.py           # HTTP server (WSGI application)
+└── token_utils.py      # Token counting utilities
 ```
 
 ## Requirements

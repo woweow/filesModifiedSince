@@ -87,6 +87,35 @@ def last_commit_time(repo_path: str, file_path: str) -> Optional[str]:
         raise RuntimeError(f"Failed to get last commit time for {file_path}: {e.stderr.strip()}")
 
 
+def get_file_absolute_path(repo_path: str, file_path: str) -> str:
+    """
+    Get the absolute path for a file relative to the repository root.
+    
+    Args:
+        repo_path: Path to the Git repository
+        file_path: Path to the file relative to repository root
+        
+    Returns:
+        Absolute path to the file
+    """
+    return os.path.join(repo_path, file_path)
+
+
+def file_exists_in_working_tree(repo_path: str, file_path: str) -> bool:
+    """
+    Check if a file exists in the current working tree.
+    
+    Args:
+        repo_path: Path to the Git repository
+        file_path: Path to the file relative to repository root
+        
+    Returns:
+        True if file exists in working tree, False otherwise
+    """
+    absolute_path = get_file_absolute_path(repo_path, file_path)
+    return os.path.isfile(absolute_path)
+
+
 def check_git_available() -> bool:
     """
     Check if the git command is available in PATH.
