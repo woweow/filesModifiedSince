@@ -57,7 +57,7 @@ pip install .
 pip install -e ".[dev]"
 
 # After installation, use the console script
-mcp-files-modified-since --since 2025-01-01T00:00:00Z --repo .
+files-modified-since --since 2025-01-01T00:00:00Z --repo .
 ```
 
 ### Re-installation After Development
@@ -88,7 +88,7 @@ uv run mcp install mcp_server.py
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
 
 # With installed package
-mcp-files-modified-since --since 2025-01-01T00:00:00Z --repo .
+files-modified-since --since 2025-01-01T00:00:00Z --repo .
 
 # Disable progress output
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --no-progress

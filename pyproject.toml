@@ -31,7 +31,7 @@ dev = [
 ]
 
 [project.scripts]
-mcp-files-modified-since = "mcp_tool.cli:main"
+files-modified-since = "mcp_tool.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["mcp_tool*"]
