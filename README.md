@@ -1,6 +1,6 @@
 # getFilesModifiedSince – MCP Server
 
-A lightweight MCP server that exposes a single tool `getFilesModifiedSince`. Given a cutoff date and a repository path, it returns all files whose last Git commit is more recent than the cutoff. Includes both HTTP API and CLI interfaces.
+A lightweight MCP server that exposes a single tool `getFilesModifiedSince`. Given a cutoff date and a repository path, it returns all files whose last Git commit is more recent than the cutoff. Includes both FastMCP server and CLI interfaces.
 
 ## Features
 
@@ -9,44 +9,111 @@ A lightweight MCP server that exposes a single tool `getFilesModifiedSince`. Giv
 - **ISO-8601 date support**: Accepts standard UTC timestamps
 - **Token counting**: Estimates token counts for files to help with LLM context limits
 - **Progress tracking**: Shows progress to stderr with TTY detection
-- **Zero external dependencies**: Uses only Python 3.11 standard library
+- **Minimal dependencies**: Core uses only Python 3.11 standard library
 - **Cross-platform**: Works on Linux and macOS
-- **Docker support**: Containerized deployment ready
+- **Dual entry points**: CLI for development, MCP server for deployment
+- **Pipeline ready**: Easy deployment in CI/CD environments
 
 ## Installation
 
-### Local Installation
+### Local Development
 
 ```bash
 git clone <repository-url>
 cd filesModifiedSince
+# CLI works immediately - no additional dependencies needed
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
 ```
 
-### Docker Installation
+**Note:** The CLI must be run from the project directory or use the full path to the mcp_tool module.
+
+### MCP Server Deployment
+
+The MCP server is designed to be spawned on-demand by MCP clients like Claude Code.
 
 ```bash
-docker build -t mcp-files-modified .
-docker run -p 8080:8080 mcp-files-modified
+# Install dependencies
+pip install -r requirements.txt
+# Or install as package
+pip install .
 ```
+
+#### Claude Code Configuration
+
+To use this MCP server with Claude Code, configure it in your `.mcp.json` file:
+
+```json
+{
+  "mcpServers": {
+    "files-modified-since": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["/absolute/path/to/mcp_server.py"],
+      "env": {}
+    }
+  }
+}
+```
+
+Or use the Claude Code CLI:
+
+```bash
+# Add the MCP server to Claude Code
+claude mcp add files-modified-since -- python3 /absolute/path/to/mcp_server.py
+```
+
+#### Verify Configuration
+
+Check that the server is connected in Claude Code:
+
+```bash
+# In Claude Code, run:
+/mcp
+```
+
+This should show "files-modified-since: connected".
+
+### Pipeline Integration
+
+For CI/CD pipelines, add to your base Linux image:
+
+```dockerfile
+# Add these 2 lines to your base Linux image Dockerfile
+RUN pip install fastmcp
+RUN pip install git+https://github.com/your-org/this-repo.git
+```
+
+**Alternative: Runtime Installation**
+```bash
+# Add these to your pipeline startup script
+pip install fastmcp
+pip install git+https://github.com/your-org/this-repo.git
+uv run mcp install mcp_server.py
+```
+
+**Trade-offs:**
+- **Base Image**: Slower builds, faster pipeline runs (recommended)
+- **Runtime**: Faster builds, slower pipeline startup
 
 ## Usage
 
 ### Command Line Interface
 
 ```bash
-# Basic usage
+# From the project directory
+cd /path/to/filesModifiedSince
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo
 
-# Disable progress output
+# From any directory (using full path)
+python /path/to/filesModifiedSince/mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo
+
+# If installed as package
+python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo
+
+# Options
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --no-progress
-
-# Disable token counting
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --no-tokens
-
-# Set maximum file size for token counting (default: 10MB)
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --max-file-size 5242880
-
-# Include binary files in token counting (not recommended)
 python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --include-binary
 ```
 
@@ -72,27 +139,23 @@ python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /path/to/repo --include-b
 }
 ```
 
-### HTTP API
+### MCP Server
 
-Start the server:
+Deploy as MCP server:
 ```bash
-python -m mcp_tool.server [host] [port]
+uv run mcp install /path/to/mcp_server.py
 ```
 
-#### POST /getFilesModifiedSince
+#### Tool: getFilesModifiedSince
 
-**Request:**
-```json
-{
-  "since": "2025-07-01T00:00:00Z",
-  "repo_path": "/path/to/repo",
-  "include_tokens": true,
-  "max_file_size": 10485760,
-  "skip_binary": true
-}
-```
+**Parameters:**
+- `since`: "2025-07-01T00:00:00Z" (required)
+- `repo_path`: "/path/to/repo" (required)
+- `include_tokens`: true (optional, default: true)
+- `max_file_size`: 10485760 (optional, default: 10MB)
+- `skip_binary`: true (optional, default: true)
 
-**Response (200 OK):**
+**Returns:**
 ```json
 {
   "files": [
@@ -105,13 +168,6 @@ python -m mcp_tool.server [host] [port]
   ],
   "total": 1,
   "total_tokens": 245
-}
-```
-
-**Error Response (400/500):**
-```json
-{
-  "error": "Human-readable error message"
 }
 ```
 
@@ -169,18 +225,18 @@ git clone https://github.com/osrsGoalsTracker/monorepo.git /tmp/test-repo
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo /tmp/test-repo
 ```
 
-### Docker Development
+### Package Development
 
 ```bash
-# Build image
-docker build -t mcp-files-modified .
+# Install in development mode
+pip install -e .
 
-# Run server
-docker run -p 8080:8080 mcp-files-modified
+# Install with dev dependencies
+pip install -e ".[dev]"
 
-# Run CLI (requires mounting repository)
-docker run -v /path/to/repo:/repo mcp-files-modified \
-  python -m mcp_tool --since 2025-07-01T00:00:00Z --repo /repo
+# Test both entry points
+python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
+python -c "import mcp_server; print('MCP server works')"
 ```
 
 ## Architecture
@@ -192,15 +248,17 @@ mcp_tool/
 ├── git_utils.py        # Git operations (subprocess wrappers)
 ├── core.py             # Business logic and progress tracking
 ├── cli.py              # Command-line interface
-├── server.py           # HTTP server (WSGI application)
 └── token_utils.py      # Token counting utilities
+mcp_server.py           # FastMCP server (deployment entry point)
+pyproject.toml          # Package configuration
 ```
 
 ## Requirements
 
 - Python 3.11+
 - Git available in PATH
-- No external Python dependencies
+- **CLI**: No external dependencies
+- **MCP Server**: Requires `fastmcp` package
 
 ## License
 

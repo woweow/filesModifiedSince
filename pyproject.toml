@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-files-modified-since"
+version = "1.0.0"
+description = "MCP server that provides a tool to find files modified since a given date using Git history"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    {name = "MCP Tool", email = "noreply@example.com"}
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "fastmcp"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "flake8"
+]
+
+[project.scripts]
+mcp-files-modified-since = "mcp_tool.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mcp_tool*"]
+
+[tool.setuptools.package-data]
+mcp_tool = ["py.typed"]

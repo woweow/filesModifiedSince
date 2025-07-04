@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a lightweight MCP (Model Context Protocol) server that provides a single tool `getFilesModifiedSince`. The tool analyzes Git history to find files modified after a specified cutoff date, returning results based on Git commit timestamps rather than filesystem modification times. It includes token counting capabilities to help with LLM context management.
 
+The project provides dual entry points: a CLI for local development and testing, and a FastMCP server for deployment in production environments.
+
 ## Architecture
 
 The codebase follows a layered architecture with clear separation of concerns:
@@ -13,14 +15,14 @@ The codebase follows a layered architecture with clear separation of concerns:
 - **`git_utils.py`**: Low-level Git operations using subprocess calls. Contains functions for repository validation, commit discovery, and file history querying.
 - **`core.py`**: Business logic layer that orchestrates Git operations, handles date parsing, implements progress tracking, and manages the main workflow.
 - **`cli.py`**: Command-line interface using argparse that provides JSON output to stdout and progress to stderr.
-- **`server.py`**: HTTP server using WSGI that exposes the functionality as a REST API with proper error handling.
+- **`mcp_server.py`**: FastMCP server that exposes the functionality as an MCP tool for deployment.
 - **`token_utils.py`**: Token estimation utilities for analyzing file content and estimating token counts for LLM usage.
 
-The data flow is: CLI/HTTP → core.py → git_utils.py → subprocess Git commands.
+The data flow is: CLI/MCP → core.py → git_utils.py → subprocess Git commands.
 
 ## Key Commands
 
-### Testing and Development
+### Local Development (CLI)
 ```bash
 # Run CLI with current repository
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo .
@@ -31,24 +33,31 @@ python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --no-tokens
 # Run CLI with custom file size limit
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo . --max-file-size 5242880
 
-# Start HTTP server for testing
-python -m mcp_tool.server 127.0.0.1 8080
-
 # Test with external repository
 git clone <repo-url> test-repo
 python -m mcp_tool --since 2025-01-01T00:00:00Z --repo test-repo
 ```
 
-### Docker Operations
+### MCP Server Deployment
 ```bash
-# Build container
-docker build -t mcp-files-modified .
+# Install as MCP server (requires fastmcp)
+uv run mcp install /path/to/mcp_server.py
 
-# Run server in container
-docker run -p 8080:8080 mcp-files-modified
+# For pipeline deployment, package can be installed via pip
+pip install /path/to/package
+uv run mcp install mcp_server.py
+```
 
-# Run CLI in container (requires volume mount)
-docker run -v /path/to/repo:/repo mcp-files-modified python -m mcp_tool --since 2025-01-01T00:00:00Z --repo /repo
+### Package Installation
+```bash
+# Install from local directory
+pip install -e .
+
+# Install from package
+pip install /path/to/package
+
+# For development (includes dev dependencies)
+pip install -e ".[dev]"
 ```
 
 ## Critical Implementation Details
@@ -76,23 +85,21 @@ docker run -v /path/to/repo:/repo mcp-files-modified python -m mcp_tool --since 
 
 ## Constraints and Requirements
 
-- **Zero external dependencies**: Uses only Python 3.11 standard library
+- **Core functionality**: Uses only Python 3.11 standard library
+- **MCP deployment**: Requires `fastmcp` dependency for server functionality
 - **Git dependency**: Requires `git` executable in PATH
 - **Cross-platform**: Tested on Linux and macOS
 - **Security**: Uses `subprocess.run()` with list arguments (no shell injection)
+- **Dual entry points**: CLI for development, MCP server for production
 
-## HTTP API Contract
+## MCP Tool Contract
 
-The server exposes a single endpoint `POST /getFilesModifiedSince` that expects:
-```json
-{
-  "since": "YYYY-MM-DDTHH:MM:SSZ", 
-  "repo_path": "/absolute/path",
-  "include_tokens": true,
-  "max_file_size": 10485760,
-  "skip_binary": true
-}
-```
+The MCP server exposes a single tool `getFilesModifiedSince` that accepts:
+- `since`: ISO-8601 UTC date string (YYYY-MM-DDTHH:MM:SSZ)
+- `repo_path`: Absolute path to Git repository
+- `include_tokens`: Whether to estimate token counts (default: true)
+- `max_file_size`: Maximum file size for token estimation in bytes (default: 10485760)
+- `skip_binary`: Whether to skip binary files for token estimation (default: true)
 
 Returns:
 ```json
